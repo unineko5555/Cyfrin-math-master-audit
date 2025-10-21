@@ -37,8 +37,26 @@ library MathMasters {
         // @solidity memory-safe-assembly
         assembly {
             // Equivalent to `require(y == 0 || x <= type(uint256).max / y)`.
-            if mul(y, gt(x, div(not(0), y))) {
-                mstore(0x40, 0xbac65e5b) // `MathMasters__MulWadFailed()`.
+            // max uint256 10
+            // y = 2
+            // x = 6
+            // 10 / 2 - 5
+            // y = 0を考える
+            if mul(y, 
+                    gt(
+                        x, 
+                        div(not(0), y) // 0xffffff....
+                    )
+                    // if bif_num / y > x -> 1 true
+                    // if big_num / y < x -> 0 false
+            ) {
+                // Memory [0x40: 0x00000...00bac65e5b]  //32bytes
+                // Memory [0x1c: ???]
+                // 0x40にあるfree memory pointerが上書きされて空白になっている 0x40 -> 0x00に変更
+                // @audit - low This will revert with a blank message!!
+                // @audit why are you override the free memory pointer??
+                // @audit wrong function selector!! 0xa56044f7
+                mstore(0x40, 0xbac65e5b) // `MathMasters__MulWadFailed()` // 0x40 -> 0x00
                 revert(0x1c, 0x04)
             }
             z := div(mul(x, y), WAD)
@@ -46,16 +64,39 @@ library MathMasters {
     }
 
     /// @dev Equivalent to `(x * y) / WAD` rounded up.
+    // 3 / 5 -> 1
     function mulWadUp(uint256 x, uint256 y) internal pure returns (uint256 z) {
         /// @solidity memory-safe-assembly
         assembly {
             // Equivalent to `require(y == 0 || x <= type(uint256).max / y)`.
-            if mul(y, gt(x, div(not(0), y))) {
+            if mul(y,
+                 gt(
+                    x,
+                    div(not(0), y) // 0xfff.. / y
+                )
+            ) {
+                // @audit this is wrong  for a bunch of reasons
                 mstore(0x40, 0xbac65e5b) // `MathMasters__MulWadFailed()`.
                 revert(0x1c, 0x04)
             }
-            if iszero(sub(div(add(z, x), y), 1)) { x := add(x, 1) }
-            z := add(iszero(iszero(mod(mul(x, y), WAD))), div(mul(x, y), WAD))
+            // e adding 1 to x if (0 + x) / y - 1 == 0
+            // @audit - high 不要なロジック
+            // if iszero(
+            //     sub(
+            //     div(
+            //         add(z, x), y),
+            //          1
+            //     )
+            // ) { x := add(x, 1) }
+
+            z := add(
+                iszero(
+                    iszero(
+                        mod( // x * y % 1d18 -> remainder
+                            mul(x, y), WAD)
+                        )
+                    ), // checking if it divides evenly
+                    div(mul(x, y), WAD))
         }
     }
 
@@ -71,11 +112,11 @@ library MathMasters {
 
             // This segment is to get a reasonable initial estimate for the Babylonian method. With a bad
             // start, the correct # of bits increases ~linearly each iteration instead of ~quadratically.
-            let r := shl(7, lt(87112285931760246646623899502532662132735, x))
-            r := or(r, shl(6, lt(4722366482869645213695, shr(r, x))))
-            r := or(r, shl(5, lt(1099511627775, shr(r, x))))
+            let r := shl(7, lt(0xffffffffffffffffffffffffffffffffff, x)) //87112285931760246646623899502532662132735
+            r := or(r, shl(6, lt(0xffffffffffffffffff, shr(r, x)))) //4722366482869645213695
+            r := or(r, shl(5, lt(0xffffffffff, shr(r, x)))) //1099511627775
             // Correct: 16777215 0xffffff
-            r := or(r, shl(4, lt(16777002, shr(r, x))))
+            r := or(r, shl(4, lt(0xffffff, shr(r, x)))) //16777002(間違い)
             z := shl(shr(1, r), z)
 
             // There is no overflow risk here since `y < 2**136` after the first branch above.

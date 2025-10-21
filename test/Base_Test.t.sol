@@ -13,7 +13,7 @@ contract Base_Test is Test {
         if (y > 3) {
             z = y;
             uint256 x = y / 2 + 1;
-            while (x < z) {
+            while (x < z) { // whileはガス効率が悪い
                 z = x;
                 x = (y / x + x) / 2;
             }
